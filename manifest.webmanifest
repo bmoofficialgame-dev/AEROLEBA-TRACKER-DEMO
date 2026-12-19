@@ -1,0 +1,17 @@
+{
+  "name": "AEROLEBA · Tracker de vuelo",
+  "short_name": "AEROLEBA Tracker",
+  "description": "Seguimiento del vuelo en directo con GPS de la escuela AEROLEBA.",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#002B4E",
+  "theme_color": "#002B4E",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
