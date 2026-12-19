@@ -978,24 +978,24 @@ function asDraw(ctx, v) {
   }
   ctx.setLineDash([]);
   // etiquetas: nombre, clase y límites verticales (sin solaparse)
-  const boxes = [], z = Math.log2(s / 256), obs = []; /* obstáculos: aeródromos y radioayudas visibles, con su indicativo */ if (z > 5.6) { ctx.font = '600 10.5px "Plex Mono",monospace'; for (const a of MapData.AP) { if (!apVisible(a, z)) continue; const x = X(a.x), y = Y(a.y); if (x < -80 || y < -30 || x > w + 12 || y > h + 30) continue; const icao = /^[A-Z]{4}$/.test(a.ident), lb = z > (icao ? (a.size ? 7 : 8.2) : 10); obs.push([x - 8, y - (lb ? 20 : 8), x + (lb ? 11 + ctx.measureText(a.ident).width : 8), y + 8]); } if (z > 7.8) for (const q of MapData.NAV) { const x = X(q.x), y = Y(q.y); if (x < -80 || y < -30 || x > w + 12 || y > h + 30) continue; obs.push([x - 8, y - 8, x + (z > 8.6 ? 12 + q.ident.length * 6.3 : 8), y + (z > 8.6 ? 14 : 8)]); } }
-  const hit = (bx, L) => L.some(o => bx[0] < o[2] && bx[2] > o[0] && bx[1] < o[3] && bx[3] > o[1]), fits = bx => !hit(bx, boxes) && !hit(bx, obs);
-  for (const f of vis.slice().sort((a, b) => b.st.z - a.st.z || a.area - b.area)) {
-    const pw = (f.bbox[2] - f.bbox[0]) * s, ph = (f.bbox[3] - f.bbox[1]) * s;
-    if (pw < 70 || ph < 30 || (z < 7.2 && f.st.z < 3)) continue;
-    const fx0 = Math.max(4, X(f.bbox[0])), fy0 = Math.max(4, Y(f.bbox[1])), fx1 = Math.min(w - 4, X(f.bbox[2])), fy1 = Math.min(h - 4, Y(f.bbox[3])); if (fx1 - fx0 < 40 || fy1 - fy0 < 20) continue;
-    ctx.font = '700 10.5px "Plex Sans",system-ui'; const t1 = f.lab.name.slice(0, 34); const w1 = ctx.measureText(t1).width;
-    ctx.font = '600 10px "Plex Mono",monospace'; const t2 = f.lab.lim.slice(0, 42); const w2 = t2 ? ctx.measureText(t2).width : 0;
-    const bw = Math.max(w1, w2) + 12, bh = t2 ? 30 : 17; let lx = 0, ly = 0, bx = null; /* busca el hueco más cercano al centro de la parte visible del espacio aéreo que no tape aeródromos, radioayudas ni otras etiquetas */ { const ax = Math.max(4 + bw / 2, fx0), bx2 = Math.min(w - 4 - bw / 2, fx1), ay = Math.max(4 + bh / 2, fy0 - bh / 2 + 2), by = Math.min(h - 4 - bh / 2, fy1 + bh / 2 - 2), mx = (ax + bx2) / 2, my = (ay + by) / 2, sx = Math.max(12, bw / 3), sy = Math.max(10, bh / 2), cand = []; if (bx2 >= ax && by >= ay) { for (let x = mx; x >= ax - 0.1; x -= sx) for (let y = my; y >= ay - 0.1; y -= sy) cand.push([x, y], [2 * mx - x, y], [x, 2 * my - y], [2 * mx - x, 2 * my - y]); cand.sort((a, b) => Math.hypot(a[0] - mx, (a[1] - my) * 1.6) - Math.hypot(b[0] - mx, (b[1] - my) * 1.6)); for (const [x, y] of cand.slice(0, 400)) { const c = [x - bw / 2, y - bh / 2, x + bw / 2, y + bh / 2]; if (fits(c)) { lx = x; ly = y; bx = c; break; } } } }
-    if (!bx) continue; boxes.push(bx);
+  // posiciones fijas por nivel de zoom (se recalculan solo al cambiar de zoom o de datos)
+  const z = Math.log2(s / 256), zq = Math.round(z * 4) / 4;
+  if (!AS._lay || AS._lay.f !== AS.feats || AS._lay.z !== zq) AS._lay = { f: AS.feats, z: zq, list: asLayout(AS.feats, zq, ctx) };
+  for (const o of AS._lay.list) {
+    const f = o.f, bw = o.bw, bh = o.bh, t1 = o.t1, t2 = o.t2, lx = X(o.x), ly = Y(o.y);
+    if (lx + bw / 2 < 0 || ly + bh / 2 < 0 || lx - bw / 2 > w || ly - bh / 2 > h) continue;
+    const bx = [lx - bw / 2, ly - bh / 2, lx + bw / 2, ly + bh / 2];
     ctx.fillStyle = 'rgba(255,255,255,.88)'; ctx.strokeStyle = f.st.c; ctx.lineWidth = 1;
     ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(bx[0], bx[1], bw, bh, 4); else ctx.rect(bx[0], bx[1], bw, bh); ctx.fill(); ctx.stroke();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = f.st.c;
     ctx.font = '700 10.5px "Plex Sans",system-ui'; ctx.fillText(t1, lx, t2 ? ly - 7 : ly + 0.5);
     if (t2) { ctx.font = '600 10px "Plex Mono",monospace'; ctx.fillStyle = '#002B4E'; ctx.fillText(t2, lx, ly + 7); }
   }
+
+
+
   ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.restore();
-}
+} /* Coloca las etiquetas para un zoom: en coordenadas del mapa, cerca del centro de cada espacio aéreo, sin tapar aeródromos, radioayudas, poblaciones ni otras etiquetas */ function asLayout(feats, zq, ctx) { const S = 256 * 2 ** zq, ob = [], out = [], placed = [], ov = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]; if (!feats) return out; if (zq > 5.6) { for (const a of MapData.AP) { if (!apVisible(a, zq)) continue; const icao = /^[A-Z]{4}$/.test(a.ident), lb = zq > (icao ? (a.size ? 7 : 8.2) : 10); ob.push([a.x - 8 / S, a.y - (lb ? 20 : 8) / S, a.x + (lb ? 11 + a.ident.length * 6.6 : 8) / S, a.y + 8 / S]); } if (zq > 7.8) for (const q of MapData.NAV) ob.push([q.x - 8 / S, q.y - 8 / S, q.x + (zq > 8.6 ? 12 + q.ident.length * 6.3 : 8) / S, q.y + (zq > 8.6 ? 14 : 8) / S]); } const mp = typeof placeMinPop === 'function' ? placeMinPop(zq) : Infinity; for (const p of MapData.L.places) if (p.pop >= mp) { const big = p.pop > 5e5; ob.push([p.x - 4 / S, p.y - 8 / S, p.x + (9 + p.name.length * (big ? 7.2 : 6.3)) / S, p.y + 8 / S]); } for (const f of feats.slice().sort((a, b) => b.st.z - a.st.z || a.area - b.area)) { const b = f.bbox, pw = (b[2] - b[0]) * S, ph = (b[3] - b[1]) * S; if (pw < 70 || ph < 30 || (zq < 7.2 && f.st.z < 3)) continue; ctx.font = '700 10.5px "Plex Sans",system-ui'; const t1 = f.lab.name.slice(0, 34), w1 = ctx.measureText(t1).width; ctx.font = '600 10px "Plex Mono",monospace'; const t2 = f.lab.lim.slice(0, 42), w2 = t2 ? ctx.measureText(t2).width : 0; const bw = Math.max(w1, w2) + 12, bh = t2 ? 30 : 17, hw = bw / 2 / S, hh = bh / 2 / S; const ex = [b[0] - 2 * hw, b[1] - 2 * hh, b[2] + 2 * hw, b[3] + 2 * hh], near = ob.filter(o => ov(o, ex)), nearL = placed.filter(o => ov(o, ex)); const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, sx = Math.max(10, bw / 6) / S, sy = Math.max(8, bh / 3) / S, nx = Math.min(40, Math.floor((cx - b[0]) / sx)), ny = Math.min(40, Math.floor((cy - b[1] + hh - 2 / S) / sy)); /* búsqueda en espiral desde el centro: el primer hueco libre */ let got = null; for (let k = 0; k <= Math.max(nx, ny) && !got; k++) for (let jj = -Math.min(k, ny); jj <= Math.min(k, ny) && !got; jj++) for (let ii = -Math.min(k, nx); ii <= Math.min(k, nx); ii++) { if (Math.max(Math.abs(ii), Math.abs(jj)) !== k) continue; const x = cx + ii * sx, y = cy + jj * sy, c = [x - hw, y - hh, x + hw, y + hh]; if (near.some(o => ov(c, o)) || nearL.some(o => ov(c, o))) continue; got = [x, y, c]; break; } if (got) { placed.push(got[2]); out.push({ f, x: got[0], y: got[1], t1, t2, bw, bh }); } } return out; }
 const AS = { feats: null, at: 0, state: '', msg: '', on: localStorage.getItem('abzv_as_on') !== '0', lastTry: 0 };
 
 /* =========================================================
