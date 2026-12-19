@@ -5,7 +5,7 @@
    - Nunca guarda las llamadas al servidor de Google ni a servicios externos.
    Cambia el número de VERSION cada vez que subas un index.html nuevo. */
 const PREFIJO = 'aeroleba-tracker-';
-const VERSION = PREFIJO + 'v2';
+const VERSION = PREFIJO + 'v4';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'apple-touch-icon.png',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
 

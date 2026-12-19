@@ -127,6 +127,8 @@ h1,h2,h3{font-family:var(--f-display);font-weight:700;letter-spacing:-.02em;marg
 .xte{height:26px;position:relative;background:rgba(255,255,255,.08);border-radius:7px;margin-top:10px;overflow:hidden}
 .xte::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(255,255,255,.35)}
 .xte i{position:absolute;top:4px;bottom:4px;width:5px;border-radius:3px;background:var(--peach);left:50%;transform:translateX(-50%);transition:left .4s}
+/* el avión (centro fijo), como en un CDI de VOR */
+.xte b.me{position:absolute;left:50%;bottom:0;width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:8px solid #fff;transform:translateX(-50%);z-index:1}
 .xte span{position:absolute;right:8px;top:5px;font-family:var(--f-mono);font-size:11.5px;color:#DDE5E7}
 .xte em{position:absolute;left:8px;top:5px;font-style:normal;font-size:10.5px;letter-spacing:.1em;color:#9DB0B5;font-weight:600}
 .back-route{margin-top:8px;width:100%;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);color:#fff;border-radius:9px;padding:7px;font-size:12.5px;font-weight:600;cursor:pointer}
@@ -181,7 +183,9 @@ body.has-sheet .panel .nx{touch-action:none}
 .panel.dragging{transition:none!important;overflow:hidden}
 .panel.snap{transition:transform .22s cubic-bezier(.2,.8,.2,1)}
 .panel .grab::before{content:"";position:absolute;left:50%;top:9px;width:42px;height:5px;border-radius:9px;background:var(--line-2);transform:translateX(-50%)}
-.panel .tl,.panel .foot,.panel .xte,.panel .dst{display:none}
+.panel .tl,.panel .foot,.panel .dst{display:none}
+/* guía de rumbo (XTE) siempre visible en el recuadro azul, también en el teléfono y con la hoja plegada */
+.panel .xte{display:block}
 /* plegada: solo el recuadro azul de navegación */
 .panel.min>*:not(.grab):not(.nx){display:none!important}
 @media (max-width:599px){.sug{left:12px;right:66px;transform:none;max-width:none}.sug p{flex:1}}
@@ -237,7 +241,9 @@ body.has-sheet .panel .nx{touch-action:none}
   .tbox b{font-size:21px}
   .tbox{padding:6px 10px}
   .act,.act2{height:50px}
-  .panel .tl,.panel .xte,.panel .dst{display:none!important}
+  .panel .tl,.panel .dst{display:none!important}
+  .xte{height:22px;margin-top:7px}
+  .xte span,.xte em{top:3px}
   .inst>div,.inst>button{padding:5px 9px}
   .as-note{left:320px}
   .menu button{padding:8px 12px}
@@ -1324,7 +1330,9 @@ function paintNav() {
   const i = clamp(T.nav.i, 1, s.length - 1), dct = !!T.nav.dct;
   let rest = null; if (f && !dct && s.length > 1) { rest = d; for (let k = i; k < s.length - 1; k++) rest += Geo.dist(s[k], s[k + 1]); }
   const from = legFrom(); let xte = null; if (f && from && !(dct && !T.nav.dctFrom)) { xte = Geo.xtk(from, tg, f).xte; }
-  const xpos = isNum(xte) ? clamp(50 + xte / 2 * 45, 4, 96) : 50;
+  /* Lectura tipo VOR/CDI: el avión es el centro fijo y la raya dorada es la derrota.
+     Si estoy a la derecha de la ruta (xte > 0) la derrota queda a mi izquierda: hay que virar hacia la raya. */
+  const xpos = isNum(xte) ? clamp(50 - xte / 2 * 45, 4, 96) : 50;
   el.innerHTML = `<div class="nx-h"><small>${dct ? '<span class="dct">DCT</span>' : L('Hacia', 'To')}</small><span class="id">${esc(tg.ident)}</span><span class="nm">${esc(tg.name || '')}</span>
       ${dct ? '' : `<button class="arw" data-act="prevWp" ${i <= 1 ? 'disabled' : ''} aria-label="${L('Punto anterior', 'Previous point')}">◀</button><button class="arw" data-act="nextWp" ${i >= s.length - 1 ? 'disabled' : ''} aria-label="${L('Punto siguiente', 'Next point')}">▶</button>`}</div>
     <div class="nx-row">
@@ -1333,7 +1341,7 @@ function paintNav() {
       <div><small>ETE</small><b>${ete != null ? dur(ete, false) : '—'}</b></div>
       <div><small>ETA</small><b>${ete != null ? clk(Date.now() + ete) : '—'}</b></div>
     </div>
-    ${isNum(xte) ? `<div class="xte"><em>XTE</em><i style="left:${xpos}%"></i><span>${un('dist', Math.abs(xte), Math.abs(UN.dist(xte)[0]) < 10 ? 1 : 0)} ${ulab('dist')} ${Math.abs(xte) < 0.05 ? '' : xte > 0 ? L('D', 'R') : L('I', 'L')}</span></div>` : ''}
+    ${isNum(xte) ? `<div class="xte" title="${L('Tú eres el centro; la raya dorada es la derrota. Vira hacia la raya.', 'You are the centre; the gold bar is the course. Steer towards the bar.')}"><em>XTE</em><i style="left:${xpos}%"></i><b class="me"></b><span>${Math.abs(xte) < 0.05 ? '' : xte > 0 ? '◀ ' : '▶ '}${un('dist', Math.abs(xte), Math.abs(UN.dist(xte)[0]) < 10 ? 1 : 0)} ${ulab('dist')}</span></div>` : ''}
     ${dct && s.length > 1 ? `<button class="back-route" data-act="backRoute">${L('Volver a la ruta', 'Back to route')}</button>` : ''}
     ${!dct && isNum(rest) && i < s.length - 1 && f && f.gs > 25 ? `<div class="dst">${L('Destino', 'Destination')} ${esc(s[s.length - 1].ident)}: <b class="mono">${ut('dist', rest)}</b> · ETA <b class="mono">${clk(Date.now() + rest / f.gs * 3600000)}</b></div>` : ''}`;
 }
