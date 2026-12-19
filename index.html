@@ -175,10 +175,15 @@ h1,h2,h3{font-family:var(--f-display);font-weight:700;letter-spacing:-.02em;marg
 
 /* Teléfono vertical: hoja inferior compacta */
 .panel{left:0;right:0;bottom:0;border-radius:20px 20px 0 0;padding:6px 12px calc(12px + var(--sab));box-shadow:0 -10px 30px -18px rgba(0,43,78,.45);border-top:1px solid var(--line);max-height:calc(100% - var(--top) - var(--sat) - 60px);overflow-y:auto}
-.panel .grab{display:block;width:100%;height:16px;border:0;background:none;cursor:pointer;position:relative;flex:none}
-.panel .grab::before{content:"";position:absolute;left:50%;top:5px;width:42px;height:5px;border-radius:9px;background:var(--line-2);transform:translateX(-50%)}
+.panel .grab{display:block;width:calc(100% + 24px);height:22px;margin:-6px -12px -2px;position:relative;flex:none;cursor:grab;touch-action:none}
+.panel .grab:active{cursor:grabbing}
+body.has-sheet .panel .nx{touch-action:none}
+.panel.dragging{transition:none!important;overflow:hidden}
+.panel.snap{transition:transform .22s cubic-bezier(.2,.8,.2,1)}
+.panel .grab::before{content:"";position:absolute;left:50%;top:9px;width:42px;height:5px;border-radius:9px;background:var(--line-2);transform:translateX(-50%)}
 .panel .tl,.panel .foot,.panel .xte,.panel .dst{display:none}
-.panel.min .nx,.panel.min .inst{display:none}
+/* plegada: solo el recuadro azul de navegación */
+.panel.min>*:not(.grab):not(.nx){display:none!important}
 @media (max-width:599px){.sug{left:12px;right:66px;transform:none;max-width:none}.sug p{flex:1}}
 @media (max-width:420px){
   .top{gap:6px;padding-left:8px;padding-right:8px}
@@ -208,9 +213,8 @@ h1,h2,h3{font-family:var(--f-display);font-weight:700;letter-spacing:-.02em;marg
   .panel .acts{grid-column:2;grid-row:4/6}
   .panel .foot{display:flex;grid-column:1;grid-row:5;align-self:center}
   .panel .xte,.panel .dst{display:block}
-  .panel.min .times,.panel.min .tl{grid-row:2}
-  .panel.min .acts{grid-row:2;grid-column:1}
-  .panel.min .tl,.panel.min .foot{display:none}
+  .panel .grab{width:calc(100% + 32px);margin:-6px -16px -2px}
+  .panel.min .nx{grid-column:1/-1;grid-row:2}
 }
 
 /* Ordenador, tableta horizontal y teléfono horizontal: panel lateral flotante */
@@ -220,8 +224,6 @@ h1,h2,h3{font-family:var(--f-display);font-weight:700;letter-spacing:-.02em;marg
   .panel .grab{display:none}
   .panel .tl,.panel .foot{display:grid}
   .panel .foot{display:flex}
-  .panel.min .nx,.panel.min .inst{display:block}
-  .panel.min .inst{display:grid}
   .as-note{left:388px}
 }
 @media (orientation:landscape) and (max-height:520px){
@@ -402,7 +404,7 @@ body.has-sheet .toast{bottom:auto;top:calc(var(--top) + var(--sat) + 64px)}
 <div class="sug hidden" id="sug"></div>
 
 <section class="panel" id="panel">
-  <button class="grab" data-act="sheet" aria-label="Mostrar u ocultar navegación"></button>
+  <div class="grab" role="separator" aria-label="Desliza para mostrar u ocultar la información"></div>
   <div class="nx" id="nx"></div>
   <div class="inst" id="inst"></div>
   <div class="times" id="times"></div>
@@ -970,16 +972,16 @@ function asDraw(ctx, v) {
   }
   ctx.setLineDash([]);
   // etiquetas: nombre, clase y límites verticales (sin solaparse)
-  const boxes = [], z = Math.log2(s / 256);
-  const fits = bx => !boxes.some(o => bx[0] < o[2] && bx[2] > o[0] && bx[1] < o[3] && bx[3] > o[1]);
+  const boxes = [], z = Math.log2(s / 256), obs = []; /* obstáculos: aeródromos y radioayudas visibles, con su indicativo */ if (z > 5.6) { ctx.font = '600 10.5px "Plex Mono",monospace'; for (const a of MapData.AP) { if (!apVisible(a, z)) continue; const x = X(a.x), y = Y(a.y); if (x < -80 || y < -30 || x > w + 12 || y > h + 30) continue; const icao = /^[A-Z]{4}$/.test(a.ident), lb = z > (icao ? (a.size ? 7 : 8.2) : 10); obs.push([x - 8, y - (lb ? 20 : 8), x + (lb ? 11 + ctx.measureText(a.ident).width : 8), y + 8]); } if (z > 7.8) for (const q of MapData.NAV) { const x = X(q.x), y = Y(q.y); if (x < -80 || y < -30 || x > w + 12 || y > h + 30) continue; obs.push([x - 8, y - 8, x + (z > 8.6 ? 12 + q.ident.length * 6.3 : 8), y + (z > 8.6 ? 14 : 8)]); } }
+  const hit = (bx, L) => L.some(o => bx[0] < o[2] && bx[2] > o[0] && bx[1] < o[3] && bx[3] > o[1]), fits = bx => !hit(bx, boxes) && !hit(bx, obs);
   for (const f of vis.slice().sort((a, b) => b.st.z - a.st.z || a.area - b.area)) {
     const pw = (f.bbox[2] - f.bbox[0]) * s, ph = (f.bbox[3] - f.bbox[1]) * s;
     if (pw < 70 || ph < 30 || (z < 7.2 && f.st.z < 3)) continue;
-    const lx = X((f.bbox[0] + f.bbox[2]) / 2), ly = Y((f.bbox[1] + f.bbox[3]) / 2); if (lx < 0 || ly < 0 || lx > w || ly > h) continue;
+    const fx0 = Math.max(4, X(f.bbox[0])), fy0 = Math.max(4, Y(f.bbox[1])), fx1 = Math.min(w - 4, X(f.bbox[2])), fy1 = Math.min(h - 4, Y(f.bbox[3])); if (fx1 - fx0 < 40 || fy1 - fy0 < 20) continue;
     ctx.font = '700 10.5px "Plex Sans",system-ui'; const t1 = f.lab.name.slice(0, 34); const w1 = ctx.measureText(t1).width;
     ctx.font = '600 10px "Plex Mono",monospace'; const t2 = f.lab.lim.slice(0, 42); const w2 = t2 ? ctx.measureText(t2).width : 0;
-    const bw = Math.max(w1, w2) + 12, bh = t2 ? 30 : 17, bx = [lx - bw / 2, ly - bh / 2, lx + bw / 2, ly + bh / 2];
-    if (!fits(bx)) continue; boxes.push(bx);
+    const bw = Math.max(w1, w2) + 12, bh = t2 ? 30 : 17; let lx = 0, ly = 0, bx = null; /* busca el hueco más cercano al centro de la parte visible del espacio aéreo que no tape aeródromos, radioayudas ni otras etiquetas */ { const ax = Math.max(4 + bw / 2, fx0), bx2 = Math.min(w - 4 - bw / 2, fx1), ay = Math.max(4 + bh / 2, fy0 - bh / 2 + 2), by = Math.min(h - 4 - bh / 2, fy1 + bh / 2 - 2), mx = (ax + bx2) / 2, my = (ay + by) / 2, sx = Math.max(12, bw / 3), sy = Math.max(10, bh / 2), cand = []; if (bx2 >= ax && by >= ay) { for (let x = mx; x >= ax - 0.1; x -= sx) for (let y = my; y >= ay - 0.1; y -= sy) cand.push([x, y], [2 * mx - x, y], [x, 2 * my - y], [2 * mx - x, 2 * my - y]); cand.sort((a, b) => Math.hypot(a[0] - mx, (a[1] - my) * 1.6) - Math.hypot(b[0] - mx, (b[1] - my) * 1.6)); for (const [x, y] of cand.slice(0, 400)) { const c = [x - bw / 2, y - bh / 2, x + bw / 2, y + bh / 2]; if (fits(c)) { lx = x; ly = y; bx = c; break; } } } }
+    if (!bx) continue; boxes.push(bx);
     ctx.fillStyle = 'rgba(255,255,255,.88)'; ctx.strokeStyle = f.st.c; ctx.lineWidth = 1;
     ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(bx[0], bx[1], bw, bh, 4); else ctx.rect(bx[0], bx[1], bw, bh); ctx.fill(); ctx.stroke();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = f.st.c;
@@ -2773,7 +2775,6 @@ const Acts = {
   follow() { if (!G.fix) { toast(G.err || L('Esperando la posición GPS…', 'Waiting for GPS position…'), !!G.err); return; } setFollow(!G.follow); },
   fit() { setFollow(false); fitAll(); },
   asToggle() { AS.on = !AS.on; localStorage.setItem('abzv_as_on', AS.on ? '1' : '0'); asStatus(); map.draw(); if (AS.on && !AS.feats) asFetch(); },
-  sheet() { TCFG.sheetMin = !TCFG.sheetMin; saveTcfg(); $('#panel').classList.toggle('min', TCFG.sheetMin); setTimeout(() => { map.resize(); if (G.follow) followNow(); }, 30); },
   prevWp() { setTarget(T.nav.i - 1); }, nextWp() { setTarget(T.nav.i + 1); }, backRoute() { setTarget(T.nav.i); },
   goPt(el) { const i = el.dataset.i; closeModal(); if (i === 'alt') setDct(T.plan.alt); else if (+i === 0) setDct(seq()[0]); else setTarget(+i); },
   tz() { TCFG.time = isLocal() ? 'utc' : 'local'; saveTcfg(); paintClock(); paint(); toast(isLocal() ? L('Horas en hora local', 'Times in local time') : L('Horas en UTC', 'Times in UTC')); },
@@ -2832,7 +2833,7 @@ function i18nStatic() {
   set('#menuBtn', L('Menú', 'Menu')); set('#cfgBtn', L('Ajustes: idioma y unidades', 'Settings: language and units'));
   set('[data-act="zoomIn"]', L('Acercar', 'Zoom in')); set('[data-act="zoomOut"]', L('Alejar', 'Zoom out'));
   set('#followBtn', L('Seguir el avión', 'Follow aircraft')); set('[data-act="fit"]', L('Ver toda la ruta', 'Show whole route'));
-  set('#asBtn', L('Espacios aéreos de ENAIRE', 'ENAIRE airspace')); set('.grab', L('Mostrar u ocultar navegación', 'Show or hide navigation'));
+  set('#asBtn', L('Espacios aéreos de ENAIRE', 'ENAIRE airspace')); set('.grab', L('Desliza hacia arriba o abajo para mostrar u ocultar la información', 'Swipe up or down to show or hide the information'));
 }
 
 /* =========================================================
@@ -2844,9 +2845,50 @@ map = new MapView($('#map'), {
   onInteract: () => { closePop(); if (G.follow) setFollow(false); },
 });
 document.body.classList.add('has-sheet');
-$('#panel').classList.toggle('min', !!TCFG.sheetMin);
 const mqSide = matchMedia('(min-width:900px),(orientation:landscape) and (min-width:560px)');
-const onLayout = () => { document.body.classList.toggle('has-sheet', !mqSide.matches); map.resize(); if (G.follow) followNow(); };
+/* Hoja inferior (teléfono y tableta en vertical): se pliega o despliega deslizando
+   la barra superior o el recuadro azul. Plegada solo muestra la navegación. */
+const Sheet = (() => {
+  const P = $('#panel'); let d = null;
+  const apply = () => { P.classList.toggle('min', !mqSide.matches && !!TCFG.sheetMin); };
+  const after = () => setTimeout(() => { map.resize(); if (G.follow) followNow(); }, 30);
+  const minH = () => { const n = $('#nx'), r = P.getBoundingClientRect(), pb = parseFloat(getComputedStyle(P).paddingBottom) || 0; return n.getBoundingClientRect().bottom - r.top + pb; };
+  function set(min) { TCFG.sheetMin = min; saveTcfg(); apply(); after(); }
+  function down(e) {
+    if (mqSide.matches || e.button > 0) return;
+    const z = e.target.closest('.grab, .nx'); if (!z || !P.contains(z) || e.target.closest('button')) return;
+    d = { id: e.pointerId, y0: e.clientY, t0: performance.now(), min: !!TCFG.sheetMin, on: false, range: 0, off: 0, vy: 0, ly: e.clientY, lt: performance.now() };
+  }
+  function move(e) {
+    if (!d || e.pointerId !== d.id) return;
+    const dy = e.clientY - d.y0;
+    if (!d.on) {
+      if (Math.abs(dy) < 6) return;
+      if ((d.min && dy > 0) || (!d.min && dy < 0)) { d = null; return; }
+      d.on = true; try { P.setPointerCapture(d.id); } catch (er) { }
+      if (d.min) { const h0 = P.getBoundingClientRect().height; P.classList.remove('min'); d.range = Math.max(1, P.getBoundingClientRect().height - h0); }
+      else d.range = Math.max(1, P.getBoundingClientRect().height - minH());
+      P.classList.remove('snap'); P.classList.add('dragging');
+    }
+    const now = performance.now(); d.vy = (e.clientY - d.ly) / Math.max(1, now - d.lt); d.ly = e.clientY; d.lt = now;
+    d.off = clamp((d.min ? d.range : 0) + dy, 0, d.range);
+    P.style.transform = `translateY(${d.off}px)`; e.preventDefault();
+  }
+  function up(e) {
+    if (!d || e.pointerId !== d.id) return; const g = d; d = null;
+    if (!g.on) return;
+    const toMin = Math.abs(g.vy) > 0.5 ? g.vy > 0 : g.off > g.range / 2;
+    P.classList.remove('dragging'); P.classList.add('snap');
+    P.style.transform = `translateY(${toMin ? g.range : 0}px)`;
+    setTimeout(() => { P.classList.remove('snap'); P.style.transform = ''; set(toMin); }, 230);
+  }
+  P.addEventListener('pointerdown', down);
+  window.addEventListener('pointermove', move, { passive: false });
+  window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+  apply();
+  return { apply, set };
+})();
+const onLayout = () => { document.body.classList.toggle('has-sheet', !mqSide.matches); Sheet.apply(); map.resize(); if (G.follow) followNow(); };
 mqSide.addEventListener ? mqSide.addEventListener('change', onLayout) : mqSide.addListener(onLayout);
 new ResizeObserver(() => { if (G.follow && G.fix) followNow(); }).observe($('#panel'));
 paintClock(); setInterval(() => { paintClock(); if (T) { paintTimes(); paintGps(); } }, 1000);
